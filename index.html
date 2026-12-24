@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudioMix — Virtual Music Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        studio: {
+                            950: '#09090b',
+                            900: '#121216',
+                            800: '#1c1c24',
+                            700: '#2a2a36',
+                            accent: '#6366f1',
+                            cyan: '#06b6d4',
+                            amber: '#f59e0b',
+                            rose: '#f43f5e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for tactile studio feel & animations */
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* Drum Pad Hit Animation */
+        .drum-pad {
+            transition: transform 0.06s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.08s ease, filter 0.08s ease;
+        }
+        .drum-pad.active {
+            transform: scale(0.94);
+            filter: brightness(1.35);
+            box-shadow: 0 0 28px var(--pad-glow, rgba(99, 102, 241, 0.7));
+        }
+
+        /* Piano Key Styling */
+        .piano-key-white {
+            transition: background-color 0.05s ease, transform 0.05s ease, box-shadow 0.05s ease;
+        }
+        .piano-key-white.active {
+            background: linear-gradient(to bottom, #e0e7ff 0%, #c7d2fe 100%);
+            transform: translateY(2px);
+            box-shadow: inset 0 -2px 6px rgba(99, 102, 241, 0.4);
+        }
+        .piano-key-black {
+            transition: background-color 0.05s ease, transform 0.05s ease, box-shadow 0.05s ease;
+        }
+        .piano-key-black.active {
+            background: linear-gradient(to bottom, #4f46e5 0%, #3730a3 100%);
+            transform: translateY(2px);
+            box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+        }
+
+        /* Guitar String Vibration Animation */
+        @keyframes stringVibrate {
+            0% { transform: translateY(0px); }
+            15% { transform: translateY(-4px); }
+            30% { transform: translateY(3.5px); }
+            45% { transform: translateY(-2.5px); }
+            60% { transform: translateY(2px); }
+            75% { transform: translateY(-1px); }
+            90% { transform: translateY(0.5px); }
+            100% { transform: translateY(0px); }
+        }
+        .guitar-string-line.vibrating {
+            animation: stringVibrate 0.35s ease-out;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.9);
+            background-color: #fde68a !important;
+        }
+
+        /* Custom Range Slider */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #6366f1;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #6366f1;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+        }
+
+        /* Hide scrollbar cleanly for horizontal piano scroll on tiny screens */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-studio-950 text-zinc-100 antialiased">
+
+    <!-- Top Studio Header & Master Controls -->
+    <header class="sticky top-0 z-40 bg-studio-900/90 backdrop-blur-md border-b border-studio-700/70">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold tracking-tight leading-none">Studio<span class="text-indigo-400">Mix</span></h1>
+                        <p class="text-[11px] text-zinc-400 font-medium mt-0.5">Web Audio Synth Workstation</p>
+                    </div>
+                </div>
+                <!-- Audio Context Status Indicator (Mobile) -->
+                <span id="audio-status-mobile" class="sm:hidden text-[11px] font-medium px-2.5 py-1 rounded-full bg-studio-800 border border-studio-700 text-zinc-400 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Ready
+                </span>
+            </div>
+
+            <!-- Master Volume & Status -->
+            <div class="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                <div class="flex items-center gap-2.5 bg-studio-800 px-3 py-1.5 rounded-xl border border-studio-700 flex-1 sm:flex-initial">
+                    <svg class="w-4 h-4 text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                    </svg>
+                    <input id="master-volume" type="range" min="0" max="1" step="0.01" value="0.75"
+                           class="w-full sm:w-28 h-1.5 bg-studio-700 rounded-lg appearance-none cursor-pointer">
+                    <span id="volume-label" class="text-xs font-semibold text-indigo-300 w-9 text-right">75%</span>
+                </div>
+
+                <!-- Audio Context Status Indicator (Desktop) -->
+                <span id="audio-status" class="hidden sm:flex text-xs font-medium px-3 py-1.5 rounded-xl bg-studio-800 border border-studio-700 text-zinc-300 items-center gap-2">
+                    <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="status-text">Click any key to start audio</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- Instrument Navigation Tabs -->
+        <div class="max-w-6xl mx-auto px-4 pb-3">
+            <div class="flex flex-wrap gap-2 bg-studio-950/70 p-1 rounded-xl border border-studio-700/60 w-full sm:w-fit">
+                <button data-tab="all" class="tab-btn active-tab flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow">
+                    All Instruments
+                </button>
+                <button data-tab="drums" class="tab-btn flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-zinc-400 hover:text-white hover:bg-studio-800">
+                    🥁 Drums
+                </button>
+                <button data-tab="piano" class="tab-btn flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-zinc-400 hover:text-white hover:bg-studio-800">
+                    🎹 Piano
+                </button>
+                <button data-tab="guitar" class="tab-btn flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-zinc-400 hover:text-white hover:bg-studio-800">
+                    🎸 Guitar
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="max-w-6xl mx-auto w-full px-4 py-6 flex-1 space-y-6">
+
+        <!-- 1. DRUM MACHINE SECTION -->
+        <section id="section-drums" class="instrument-section bg-studio-900 rounded-2xl border border-studio-700/80 p-5 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">🥁</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white leading-tight">Synthesized Drum Kit</h2>
+                        <p class="text-xs text-zinc-400">Tap pads or press <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">Q</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">W</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">E</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">A</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">S</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">D</kbd></p>
+                    </div>
+                </div>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-full w-fit">Percussion</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <!-- Pad: Kick -->
+                <button data-drum="kick" data-key="q" style="--pad-glow: rgba(244, 63, 94, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-rose-500/40 hover:border-rose-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-rose-300 border border-rose-500/30">Q</span>
+                    <div class="w-10 h-10 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-4 h-4 rounded-full bg-rose-400"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Kick</span>
+                    <span class="text-[11px] text-zinc-400">Sub Bass</span>
+                </button>
+
+                <!-- Pad: Snare -->
+                <button data-drum="snare" data-key="w" style="--pad-glow: rgba(245, 158, 11, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-amber-500/40 hover:border-amber-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-amber-300 border border-amber-500/30">W</span>
+                    <div class="w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-5 h-1 rounded-full bg-amber-400"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Snare</span>
+                    <span class="text-[11px] text-zinc-400">Crisp Crack</span>
+                </button>
+
+                <!-- Pad: Hi-Hat -->
+                <button data-drum="hihat" data-key="e" style="--pad-glow: rgba(6, 182, 212, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-cyan-500/40 hover:border-cyan-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-cyan-300 border border-cyan-500/30">E</span>
+                    <div class="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-6 h-0.5 bg-cyan-400"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Hi-Hat</span>
+                    <span class="text-[11px] text-zinc-400">Closed</span>
+                </button>
+
+                <!-- Pad: Crash -->
+                <button data-drum="crash" data-key="a" style="--pad-glow: rgba(168, 85, 247, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-purple-500/40 hover:border-purple-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-purple-300 border border-purple-500/30">A</span>
+                    <div class="w-10 h-10 rounded-full bg-purple-500/20 border border-purple-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-5 h-5 rounded-full border-2 border-purple-400 border-dashed"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Crash</span>
+                    <span class="text-[11px] text-zinc-400">Cymbal</span>
+                </button>
+
+                <!-- Pad: Tom 1 -->
+                <button data-drum="tom1" data-key="s" style="--pad-glow: rgba(16, 185, 129, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-emerald-500/40 hover:border-emerald-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-emerald-300 border border-emerald-500/30">S</span>
+                    <div class="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-3.5 h-3.5 rounded-full bg-emerald-400"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Tom 1</span>
+                    <span class="text-[11px] text-zinc-400">High Tom</span>
+                </button>
+
+                <!-- Pad: Tom 2 -->
+                <button data-drum="tom2" data-key="d" style="--pad-glow: rgba(99, 102, 241, 0.75);"
+                    class="drum-pad group relative flex flex-col items-center justify-center p-5 rounded-2xl bg-gradient-to-b from-studio-800 to-studio-900 border-2 border-indigo-500/40 hover:border-indigo-400 focus:outline-none">
+                    <span class="absolute top-2.5 left-2.5 text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-studio-950/80 text-indigo-300 border border-indigo-500/30">D</span>
+                    <div class="w-10 h-10 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                        <div class="w-4.5 h-4.5 rounded-full bg-indigo-400"></div>
+                    </div>
+                    <span class="font-bold text-sm text-white">Tom 2</span>
+                    <span class="text-[11px] text-zinc-400">Low Tom</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. PIANO SECTION -->
+        <section id="section-piano" class="instrument-section bg-studio-900 rounded-2xl border border-studio-700/80 p-5 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">🎹</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white leading-tight">Warm Electric Piano (C4 – E5)</h2>
+                        <p class="text-xs text-zinc-400">Click/tap keys or use bottom keyboard row (<kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">Z–M</kbd>, <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">,</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">.</kbd> <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">/</kbd>)</p>
+                    </div>
+                </div>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 rounded-full w-fit">Keys • 15 Notes</span>
+            </div>
+
+            <!-- Piano Keyboard Container (Scrollable on ultra-narrow mobile) -->
+            <div class="overflow-x-auto no-scrollbar pb-2">
+                <div id="piano-container" class="relative flex min-w-[540px] h-48 sm:h-52 bg-studio-950 p-2 rounded-xl border border-studio-700 select-none">
+                    <!-- White and black keys are injected dynamically by JS for exact positioning -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. GUITAR SECTION -->
+        <section id="section-guitar" class="instrument-section bg-studio-900 rounded-2xl border border-studio-700/80 p-5 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">🎸</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white leading-tight">Acoustic Guitar (Plucked Synth)</h2>
+                        <p class="text-xs text-zinc-400">Strum chords with buttons / keys <kbd class="px-1.5 py-0.5 bg-studio-800 rounded border border-studio-700 text-zinc-300 font-mono">1–6</kbd> or pluck individual strings below</p>
+                    </div>
+                </div>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full w-fit">Karplus-Strong</span>
+            </div>
+
+            <!-- Chord Strum Buttons -->
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 mb-5">
+                <button data-chord="C" data-key="1" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 1</span>
+                    <span class="text-base font-bold text-white">C</span>
+                    <span class="text-[10px] text-zinc-400">Major</span>
+                </button>
+                <button data-chord="G" data-key="2" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 2</span>
+                    <span class="text-base font-bold text-white">G</span>
+                    <span class="text-[10px] text-zinc-400">Major</span>
+                </button>
+                <button data-chord="D" data-key="3" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 3</span>
+                    <span class="text-base font-bold text-white">D</span>
+                    <span class="text-[10px] text-zinc-400">Major</span>
+                </button>
+                <button data-chord="Am" data-key="4" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 4</span>
+                    <span class="text-base font-bold text-white">Am</span>
+                    <span class="text-[10px] text-zinc-400">Minor</span>
+                </button>
+                <button data-chord="Em" data-key="5" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 5</span>
+                    <span class="text-base font-bold text-white">Em</span>
+                    <span class="text-[10px] text-zinc-400">Minor</span>
+                </button>
+                <button data-chord="F" data-key="6" class="chord-btn py-3 px-2 rounded-xl bg-studio-800 hover:bg-amber-600/20 border border-studio-700 hover:border-amber-400 transition-all flex flex-col items-center gap-0.5 active:scale-95">
+                    <span class="text-[10px] font-mono text-amber-400">Key 6</span>
+                    <span class="text-base font-bold text-white">F</span>
+                    <span class="text-[10px] text-zinc-400">Major</span>
+                </button>
+            </div>
+
+            <!-- Interactive 6-String Fretboard / Soundhole -->
+            <div class="relative bg-gradient-to-r from-[#231914] via-[#2e2018] to-[#1e1510] rounded-xl border border-amber-900/50 p-4 overflow-hidden">
+                <!-- Decorative Soundhole Circle -->
+                <div class="pointer-events-none absolute right-12 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full bg-black/50 border-4 border-amber-700/40 hidden sm:block"></div>
+
+                <div id="guitar-strings" class="relative z-10 flex flex-col gap-4">
+                    <!-- Strings injected via JS (High e on top or Low E on top) -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Keyboard Shortcut Legend Card -->
+        <section class="bg-studio-900/60 rounded-2xl border border-studio-700/60 p-4 text-xs text-zinc-400">
+            <h3 class="font-bold text-zinc-200 mb-2 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Quick Keyboard Map
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><strong class="text-rose-300">Drums:</strong> Q (Kick), W (Snare), E (Hi-Hat), A (Crash), S (Tom 1), D (Tom 2)</div>
+                <div><strong class="text-indigo-300">Piano White:</strong> Z X C V B N M , . / &nbsp;|&nbsp; <strong class="text-indigo-300">Black:</strong> F G J K L ;</div>
+                <div><strong class="text-amber-300">Guitar Chords:</strong> 1 (C), 2 (G), 3 (D), 4 (Am), 5 (Em), 6 (F)</div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-studio-800 py-4 text-center text-xs text-zinc-500">
+        Built with HTML, Tailwind CSS &amp; Web Audio API — Zero external audio files.
+    </footer>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. WEB AUDIO ENGINE & MASTER VOLUME
+         * ==========================================
+         */
+        let audioCtx = null;
+        let masterGain = null;
+        let masterVolume = 0.75;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = masterVolume;
+                masterGain.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            // Update UI Status Indicators
+            const dot = document.getElementById('status-dot');
+            const text = document.getElementById('status-text');
+            const mobileStatus = document.getElementById('audio-status-mobile');
+            if (dot && text) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                text.textContent = 'Audio Engine Active';
+            }
+            if (mobileStatus) {
+                mobileStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Active';
+            }
+        }
+
+        // Volume Slider Binding
+        const volSlider = document.getElementById('master-volume');
+        const volLabel = document.getElementById('volume-label');
+        volSlider.addEventListener('input', (e) => {
+            masterVolume = parseFloat(e.target.value);
+            volLabel.textContent = `${Math.round(masterVolume * 100)}%`;
+            if (masterGain && audioCtx) {
+                masterGain.gain.setTargetAtTime(masterVolume, audioCtx.currentTime, 0.015);
+            }
+        });
+
+        /**
+         * Helper: Create a white noise buffer for snare, hi-hat, crash, and guitar pluck
+         */
+        function createNoiseBuffer(duration = 1.0) {
+            const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            return buffer;
+        }
+
+        /**
+         * ==========================================
+         * 2. SYNTHESIZED DRUMS
+         * ==========================================
+         */
+        function playDrum(type) {
+            ensureAudio();
+            const now = audioCtx.currentTime;
+
+            if (type === 'kick') {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+                gain.gain.setValueAtTime(1.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                osc.connect(gain).connect(masterGain);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            }
+            else if (type === 'snare') {
+                // Noise component
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = createNoiseBuffer(0.25);
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 1100;
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.75, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                noise.connect(filter).connect(noiseGain).connect(masterGain);
+                noise.start(now);
+                noise.stop(now + 0.22);
+
+                // Body tone
+                const osc = audioCtx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(210, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+                const oscGain = audioCtx.createGain();
+                oscGain.gain.setValueAtTime(0.6, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.connect(oscGain).connect(masterGain);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            }
+            else if (type === 'hihat') {
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = createNoiseBuffer(0.1);
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 7000;
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.07);
+                noise.connect(filter).connect(gain).connect(masterGain);
+                noise.start(now);
+                noise.stop(now + 0.08);
+            }
+            else if (type === 'crash') {
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = createNoiseBuffer(1.4);
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 5000;
+                filter.Q.value = 0.6;
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.55, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 1.25);
+                noise.connect(filter).connect(gain).connect(masterGain);
+                noise.start(now);
+                noise.stop(now + 1.3);
+            }
+            else if (type === 'tom1' || type === 'tom2') {
+                const startFreq = type === 'tom1' ? 240 : 145;
+                const endFreq = type === 'tom1' ? 110 : 68;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(startFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.18);
+                gain.gain.setValueAtTime(0.9, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                osc.connect(gain).connect(masterGain);
+                osc.start(now);
+                osc.stop(now + 0.38);
+            }
+
+            // Visual hit feedback
+            const pad = document.querySelector(`.drum-pad[data-drum="${type}"]`);
+            if (pad) {
+                pad.classList.add('active');
+                setTimeout(() => pad.classList.remove('active'), 110);
+            }
+        }
+
+        // Attach pointer listeners to Drum Pads
+        document.querySelectorAll('.drum-pad').forEach(pad => {
+            pad.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                playDrum(pad.dataset.drum);
+            });
+        });
+
+        /**
+         * ==========================================
+         * 3. SYNTHESIZED PIANO (C4 to E5)
+         * ==========================================
+         */
+        const pianoNotes = [
+            { note: 'C4',  freq: 261.63, type: 'white', key: 'z', label: 'Z' },
+            { note: 'C#4', freq: 277.18, type: 'black', key: 'f', label: 'F', afterIndex: 0 },
+            { note: 'D4',  freq: 293.66, type: 'white', key: 'x', label: 'X' },
+            { note: 'D#4', freq: 311.13, type: 'black', key: 'g', label: 'G', afterIndex: 1 },
+            { note: 'E4',  freq: 329.63, type: 'white', key: 'c', label: 'C' },
+            { note: 'F4',  freq: 349.23, type: 'white', key: 'v', label: 'V' },
+            { note: 'F#4', freq: 369.99, type: 'black', key: 'j', label: 'J', afterIndex: 3 },
+            { note: 'G4',  freq: 392.00, type: 'white', key: 'b', label: 'B' },
+            { note: 'G#4', freq: 415.30, type: 'black', key: 'k', label: 'K', afterIndex: 4 },
+            { note: 'A4',  freq: 440.00, type: 'white', key: 'n', label: 'N' },
+            { note: 'A#4', freq: 466.16, type: 'black', key: 'l', label: 'L', afterIndex: 5 },
+            { note: 'B4',  freq: 493.88, type: 'white', key: 'm', label: 'M' },
+            { note: 'C5',  freq: 523.25, type: 'white', key: ',', label: ',' },
+            { note: 'C#5', freq: 554.37, type: 'black', key: ';', label: ';', afterIndex: 7 },
+            { note: 'D5',  freq: 587.33, type: 'white', key: '.', label: '.' },
+            { note: 'E5',  freq: 659.25, type: 'white', key: '/', label: '/' }
+        ];
+
+        function playPiano(freq, noteId) {
+            ensureAudio();
+            const now = audioCtx.currentTime;
+
+            // Warm dual-oscillator electric piano voice
+            const osc1 = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            osc1.type = 'triangle';
+            osc2.type = 'sine';
+            osc1.frequency.setValueAtTime(freq, now);
+            osc2.frequency.setValueAtTime(freq * 2, now); // subtle harmonic overtone
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(2400, now);
+            filter.frequency.exponentialRampToValueAtTime(650, now + 0.9);
+
+            const gain1 = audioCtx.createGain();
+            const gain2 = audioCtx.createGain();
+            const env = audioCtx.createGain();
+
+            gain1.gain.value = 0.7;
+            gain2.gain.value = 0.16;
+
+            env.gain.setValueAtTime(0.001, now);
+            env.gain.linearRampToValueAtTime(0.65, now + 0.012);
+            env.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+
+            osc1.connect(gain1).connect(filter);
+            osc2.connect(gain2).connect(filter);
+            filter.connect(env).connect(masterGain);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + 1.4);
+            osc2.stop(now + 1.4);
+
+            // Visual key press
+            const keyEl = document.querySelector(`[data-note="${noteId}"]`);
+            if (keyEl) {
+                keyEl.classList.add('active');
+                setTimeout(() => keyEl.classList.remove('active'), 180);
+            }
+        }
+
+        // Render Piano Keys dynamically
+        const pianoContainer = document.getElementById('piano-container');
+        const whiteNotes = pianoNotes.filter(n => n.type === 'white');
+        const blackNotes = pianoNotes.filter(n => n.type === 'black');
+        const whiteWidthPercent = 100 / whiteNotes.length;
+
+        whiteNotes.forEach(n => {
+            const btn = document.createElement('button');
+            btn.className = 'piano-key-white flex-1 h-full bg-white hover:bg-zinc-100 border border-zinc-300 rounded-b-lg flex flex-col justify-end items-center pb-2.5 shadow-sm focus:outline-none';
+            btn.dataset.note = n.note;
+            btn.dataset.key = n.key;
+            btn.innerHTML = `
+                <span class="text-[10px] font-bold text-zinc-400 mb-0.5">${n.note}</span>
+                <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700">${n.label}</span>
+            `;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                playPiano(n.freq, n.note);
+            });
+            pianoContainer.appendChild(btn);
+        });
+
+        blackNotes.forEach(n => {
+            const btn = document.createElement('button');
+            const leftPos = (n.afterIndex + 1) * whiteWidthPercent - (whiteWidthPercent * 0.34);
+            btn.style.left = `${leftPos}%`;
+            btn.style.width = `${whiteWidthPercent * 0.64}%`;
+            btn.className = 'piano-key-black absolute top-2 h-[58%] bg-gradient-to-b from-zinc-800 to-zinc-950 border border-zinc-900 rounded-b-lg z-10 flex flex-col justify-end items-center pb-2 shadow-lg focus:outline-none';
+            btn.dataset.note = n.note;
+            btn.dataset.key = n.key;
+            btn.innerHTML = `<span class="text-[10px] font-mono font-bold text-indigo-300">${n.label}</span>`;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                playPiano(n.freq, n.note);
+            });
+            pianoContainer.appendChild(btn);
+        });
+
+        /**
+         * ==========================================
+         * 4. GUITAR (KARPLUS-STRONG PLUCK SYNTH)
+         * ==========================================
+         */
+        const guitarStrings = [
+            { name: 'E2', label: 'E', freq: 82.41,  thickness: 'h-1.5', color: 'bg-amber-600' },
+            { name: 'A2', label: 'A', freq: 110.00, thickness: 'h-1.5', color: 'bg-amber-500' },
+            { name: 'D3', label: 'D', freq: 146.83, thickness: 'h-1',   color: 'bg-amber-400' },
+            { name: 'G3', label: 'G', freq: 196.00, thickness: 'h-1',   color: 'bg-zinc-300' },
+            { name: 'B3', label: 'B', freq: 246.94, thickness: 'h-0.5', color: 'bg-zinc-200' },
+            { name: 'E4', label: 'e', freq: 329.63, thickness: 'h-0.5', color: 'bg-zinc-100' }
+        ];
+
+        const guitarChords = {
+            'C':  [null, 130.81, 164.81, 196.00, 261.63, 329.63],
+            'G':  [98.00, 123.47, 146.83, 196.00, 246.94, 392.00],
+            'D':  [null, null, 146.83, 220.00, 293.66, 369.99],
+            'Am': [null, 110.00, 164.81, 220.00, 261.63, 329.63],
+            'Em': [82.41, 123.47, 164.81, 196.00, 246.94, 329.63],
+            'F':  [87.31, 130.81, 174.61, 220.00, 261.63, 349.23]
+        };
+
+        /**
+         * Karplus-Strong plucked string synthesis using an AudioBuffer
+         */
+        function playGuitarString(freq, stringIndex = -1, delaySec = 0) {
+            ensureAudio();
+            const sampleRate = audioCtx.sampleRate;
+            const duration = 2.0;
+            const totalSamples = Math.floor(sampleRate * duration);
+            const buffer = audioCtx.createBuffer(1, totalSamples, sampleRate);
+            const data = buffer.getChannelData(0);
+
+            const period = Math.round(sampleRate / freq);
+            // Seed initial burst with noise
+            for (let i = 0; i < period; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            // Feedback low-pass averaging loop
+            const damping = 0.994;
+            for (let i = period; i < totalSamples; i++) {
+                data[i] = ((data[i - period] + data[i - period + 1]) * 0.5) * damping;
+            }
+
+            const source = audioCtx.createBufferSource();
+            source.buffer = buffer;
+
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.52;
+
+            source.connect(gain).connect(masterGain);
+            const startTime = audioCtx.currentTime + delaySec;
+            source.start(startTime);
+
+            // Trigger string animation
+            if (stringIndex >= 0) {
+                setTimeout(() => {
+                    const line = document.getElementById(`string-line-${stringIndex}`);
+                    if (line) {
+                        line.classList.remove('vibrating');
+                        void line.offsetWidth; // force reflow to restart animation
+                        line.classList.add('vibrating');
+                    }
+                }, delaySec * 1000);
+            }
+        }
+
+        function strumChord(chordName) {
+            const freqs = guitarChords[chordName];
+            if (!freqs) return;
+            let delay = 0;
+            freqs.forEach((f, idx) => {
+                if (f !== null) {
+                    playGuitarString(f, idx, delay);
+                    delay += 0.032; // Natural downward strum stagger
+                }
+            });
+        }
+
+        // Render the 6 Guitar Strings
+        const stringsContainer = document.getElementById('guitar-strings');
+        guitarStrings.forEach((s, idx) => {
+            const row = document.createElement('button');
+            row.className = 'w-full flex items-center gap-3 py-1.5 group focus:outline-none cursor-pointer';
+            row.innerHTML = `
+                <span class="w-7 h-7 rounded-full bg-studio-900 border border-amber-500/40 text-xs font-bold text-amber-300 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-black transition-colors">${s.label}</span>
+                <div class="relative flex-1 flex items-center">
+                    <div id="string-line-${idx}" class="guitar-string-line w-full ${s.thickness} ${s.color} rounded-full transition-shadow group-hover:brightness-125"></div>
+                </div>
+                <span class="text-[11px] font-mono text-zinc-400 w-9 text-right shrink-0">${s.name}</span>
+            `;
+            row.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                playGuitarString(s.freq, idx, 0);
+            });
+            stringsContainer.appendChild(row);
+        });
+
+        // Attach Chord Button listeners
+        document.querySelectorAll('.chord-btn').forEach(btn => {
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                strumChord(btn.dataset.chord);
+            });
+        });
+
+        /**
+         * ==========================================
+         * 5. KEYBOARD SHORTCUT MAPPING
+         * ==========================================
+         */
+        const drumKeyMap = { q: 'kick', w: 'snare', e: 'hihat', a: 'crash', s: 'tom1', d: 'tom2' };
+        const chordKeyMap = { '1': 'C', '2': 'G', '3': 'D', '4': 'Am', '5': 'Em', '6': 'F' };
+        const pianoKeyMap = {};
+        pianoNotes.forEach(n => { pianoKeyMap[n.key] = n; });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            const k = e.key.toLowerCase();
+
+            if (drumKeyMap[k]) {
+                playDrum(drumKeyMap[k]);
+            } else if (pianoKeyMap[k]) {
+                const noteObj = pianoKeyMap[k];
+                playPiano(noteObj.freq, noteObj.note);
+            } else if (chordKeyMap[k]) {
+                const chord = chordKeyMap[k];
+                strumChord(chord);
+                const btn = document.querySelector(`.chord-btn[data-chord="${chord}"]`);
+                if (btn) {
+                    btn.classList.add('border-amber-400', 'bg-amber-600/30', 'scale-95');
+                    setTimeout(() => btn.classList.remove('border-amber-400', 'bg-amber-600/30', 'scale-95'), 160);
+                }
+            }
+        });
+
+        /**
+         * ==========================================
+         * 6. TAB SWITCHING LOGIC
+         * ==========================================
+         */
+        const tabButtons = document.querySelectorAll('.tab-btn');
+        const sections = {
+            drums: document.getElementById('section-drums'),
+            piano: document.getElementById('section-piano'),
+            guitar: document.getElementById('section-guitar')
+        };
+
+        tabButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                tabButtons.forEach(b => {
+                    b.classList.remove('bg-indigo-600', 'text-white', 'shadow');
+                    b.classList.add('text-zinc-400');
+                });
+                btn.classList.add('bg-indigo-600', 'text-white', 'shadow');
+                btn.classList.remove('text-zinc-400');
+
+                Object.keys(sections).forEach(key => {
+                    if (target === 'all' || target === key) {
+                        sections[key].classList.remove('hidden');
+                    } else {
+                        sections[key].classList.add('hidden');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
